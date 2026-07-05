@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Portal Pipeline Runner — v1.0.6
-Schedule: Monday–Friday at 6:45 AM
+Schedule: Monday–Friday at 6:30 AM
 Portals: LinkedIn, Indeed, Dice, Monster
 """
 import logging

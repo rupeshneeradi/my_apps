@@ -180,6 +180,14 @@ def scrape_linkedin(query: str, default_type: str) -> list[dict]:
 
 # ── Indeed ────────────────────────────────────────────────────────────────────
 
+def _indeed_date_posted(days: int) -> str:
+    """Indeed actor only accepts "", "1", "3", "7", or "14"."""
+    allowed = [1, 3, 7, 14]
+    for value in allowed:
+        if days <= value:
+            return str(value)
+    return "14"
+
 def scrape_indeed(query: str, default_type: str) -> list[dict]:
     log.info("[Indeed] %s", query)
     try:
@@ -189,7 +197,7 @@ def scrape_indeed(query: str, default_type: str) -> list[dict]:
                 "title":      query,
                 "country":    "us",
                 "limit":      MAX_JOBS_PER_QUERY,
-                "datePosted": str(PORTAL_DAYS_LOOKBACK),
+                "datePosted": _indeed_date_posted(PORTAL_DAYS_LOOKBACK),
             },
             timeout_secs=180,
         )
@@ -356,7 +364,8 @@ def scrape_portals() -> list[dict]:
         ("Monster",  scrape_monster),
     ]
 
-    # C2C terms embedded in our combined queries
+    # C2C terms embedded in our combined queries. This is kept as diagnostic
+    # metadata only; filters.py still requires explicit job text evidence.
     C2C_QUERY_TERMS = ["c2c", "corp to corp", "1099"]
 
     for query in PORTAL_COMBINED_QUERIES:
@@ -367,10 +376,8 @@ def scrape_portals() -> list[dict]:
             try:
                 jobs = scraper_fn(query, default_type)
 
-                # LinkedIn/Indeed/Dice return short descriptions that often omit "c2c".
-                # Since we searched with c2c terms, mark these jobs as coming from a
-                # c2c-targeted search — the filter will trust-pass them unless exclusion
-                # language (W2, full-time, etc.) is found.
+                # LinkedIn/Indeed/Dice return short descriptions that often omit
+                # "c2c". Mark query provenance for logging/debugging only.
                 if query_has_c2c and portal_name in ("LinkedIn", "Indeed", "Dice"):
                     for j in jobs:
                         j["c2c_search"] = True

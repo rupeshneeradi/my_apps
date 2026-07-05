@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Vendor Pipeline Runner — v1.0.6
-Schedule: Monday & Thursday at 6:50 AM
+Schedule: Monday & Thursday at 6:30 AM
 """
 import logging
 import os

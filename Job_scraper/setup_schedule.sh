@@ -1,8 +1,8 @@
 #!/bin/bash
 # setup_schedule.sh — v1.0.0
 # Installs macOS launchd jobs for the Job Pipeline:
-#   • Portal Pipeline  : Mon–Fri at 06:45 AM
-#   • Vendor Pipeline  : Mon & Thu at 06:50 AM
+#   • Portal Pipeline  : Mon–Fri at 06:30 AM
+#   • Vendor Pipeline  : Mon & Thu at 06:30 AM
 
 set -e
 
@@ -18,7 +18,7 @@ echo ""
 
 mkdir -p "$LAUNCH_DIR"
 
-# ── 1. Portal Pipeline — Mon-Fri 06:45 AM ────────────────────────────────────
+# ── 1. Portal Pipeline — Mon-Fri 06:30 AM ────────────────────────────────────
 PORTAL_PLIST="$LAUNCH_DIR/com.jobpipeline.portals.plist"
 cat > "$PORTAL_PLIST" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -40,16 +40,16 @@ cat > "$PORTAL_PLIST" << PLIST
 
     <key>StartCalendarInterval</key>
     <array>
-        <!-- Monday 06:45 -->
-        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>45</integer></dict>
-        <!-- Tuesday 06:45 -->
-        <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>45</integer></dict>
-        <!-- Wednesday 06:45 -->
-        <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>45</integer></dict>
-        <!-- Thursday 06:45 -->
-        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>45</integer></dict>
-        <!-- Friday 06:45 -->
-        <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>45</integer></dict>
+        <!-- Monday 06:30 -->
+        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
+        <!-- Tuesday 06:30 -->
+        <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
+        <!-- Wednesday 06:30 -->
+        <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
+        <!-- Thursday 06:30 -->
+        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
+        <!-- Friday 06:30 -->
+        <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
     </array>
 
     <key>StandardOutPath</key>
@@ -70,7 +70,7 @@ cat > "$PORTAL_PLIST" << PLIST
 </plist>
 PLIST
 
-# ── 2. Vendor Pipeline — Mon & Thu 06:50 AM ───────────────────────────────────
+# ── 2. Vendor Pipeline — Mon & Thu 06:30 AM ───────────────────────────────────
 VENDOR_PLIST="$LAUNCH_DIR/com.jobpipeline.vendors.plist"
 cat > "$VENDOR_PLIST" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -92,10 +92,10 @@ cat > "$VENDOR_PLIST" << PLIST
 
     <key>StartCalendarInterval</key>
     <array>
-        <!-- Monday 06:50 -->
-        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>50</integer></dict>
-        <!-- Thursday 06:50 -->
-        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>50</integer></dict>
+        <!-- Monday 06:30 -->
+        <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
+        <!-- Thursday 06:30 -->
+        <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>
     </array>
 
     <key>StandardOutPath</key>
@@ -121,11 +121,11 @@ echo "Loading launchd agents..."
 
 launchctl unload "$PORTAL_PLIST" 2>/dev/null || true
 launchctl load   "$PORTAL_PLIST"
-echo "✅ Portal Pipeline loaded: Mon-Fri 06:45 AM"
+echo "✅ Portal Pipeline loaded: Mon-Fri 06:30 AM"
 
 launchctl unload "$VENDOR_PLIST" 2>/dev/null || true
 launchctl load   "$VENDOR_PLIST"
-echo "✅ Vendor Pipeline loaded: Mon & Thu 06:50 AM"
+echo "✅ Vendor Pipeline loaded: Mon & Thu 06:30 AM"
 
 echo ""
 echo "=== Schedule active. Verify with: ==="

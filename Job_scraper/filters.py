@@ -5,11 +5,10 @@ Two gates every job must pass:
   1. is_relevant()  — title/description contains a core keyword for its job type
   2. is_contract()  — strictly C2C / Corp-to-Corp / C2H / 1099 / Third-Party ONLY
 
-Contract filter logic (4 steps, in order):
+Contract filter logic (3 steps, in order):
   STEP 1 — HARD EXCLUDE  : definitive W2/no-C2C language, or wrong domain → always FAIL
-  STEP 2 — STRONG PASS   : explicit c2c / 1099 / corp-to-corp / third-party → PASS
-  STEP 3 — SOFT EXCLUDE  : W2/full-time/salary signals with no C2C to save it → FAIL
-  STEP 4 — TRUST PORTAL  : job came from a c2c-targeted search, no exclusion found → PASS
+  STEP 2 — SOFT EXCLUDE  : W2/full-time/salary signals → FAIL
+  STEP 3 — EXPLICIT PASS : c2c / 1099 / third-party / contract language → PASS
   else   — FAIL
 
 v1.0.8 additions:
@@ -19,7 +18,7 @@ v1.0.8 additions:
 """
 import re
 import logging
-from config import CONTRACT_STRONG, CORE_TITLE_TERMS
+from config import CONTRACT_KEYWORDS, CONTRACT_STRONG, CORE_TITLE_TERMS
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +90,29 @@ SOFT_EXCLUDE: list[str] = [
     "profit sharing",
 ]
 
+W2_NEGATIONS: list[str] = [
+    "no w2",
+    "no w-2",
+    "not w2",
+    "not on w2",
+    "non w2",
+]
+
+W2_SIGNALS: list[str] = [
+    "w2",
+    "w-2",
+]
+
+FTE_SIGNALS: list[str] = [
+    "full time",
+    "full-time",
+    "fulltime",
+    "permanent",
+    "direct hire",
+    "direct placement",
+    "salaried",
+]
+
 
 def _text(job: dict) -> str:
     return (
@@ -104,6 +126,10 @@ def _matches_any(text: str, terms: list[str]) -> bool:
         if re.search(r"\b" + re.escape(term) + r"\b", text):
             return True
     return False
+
+
+def _has_disallowed_w2(text: str) -> bool:
+    return _matches_any(text, W2_SIGNALS) and not _matches_any(text, W2_NEGATIONS)
 
 
 def is_relevant(job: dict) -> bool:
@@ -147,31 +173,35 @@ def is_contract(job: dict) -> bool:
     Strictly C2C / Corp-to-Corp / C2H / 1099 / Third-Party ONLY.
     W2, full-time, permanent, direct-hire, and salaried jobs are rejected.
 
-    trust_portal (set by scraper) = job came from a c2c-targeted search;
-    passes at Step 4 only if no exclusion language found.
+    Portal search terms are not enough by themselves. The returned job text must
+    contain an explicit acceptable employment-type signal.
     """
-    text         = _text(job)
-    trust_portal = job.get("c2c_search", False)
+    text = _text(job)
 
     # Step 1 — Hard exclude: definitive W2/no-C2C or wrong-domain language → always fail
     if _matches_any(text, HARD_EXCLUDE):
         log.debug("HARD-EXCLUDED: %s", job.get("title"))
         return False
 
-    # Step 2 — Strong C2C term found → pass
-    if _matches_any(text, CONTRACT_STRONG):
-        return True
+    # W2/full-time/direct-hire signals are excluded even if the post also says
+    # C2C. "No W2" is allowed because that is a C2C-friendly signal.
+    if _has_disallowed_w2(text) or _matches_any(text, FTE_SIGNALS):
+        log.debug("EMPLOYMENT-TYPE-EXCLUDED: %s", job.get("title"))
+        return False
 
-    # Step 3 — Soft exclude: FTE/W2/salary signal without any C2C to save it → fail
-    if _matches_any(text, SOFT_EXCLUDE):
+    has_strong_signal = _matches_any(text, CONTRACT_STRONG)
+    has_contract_signal = _matches_any(text, CONTRACT_KEYWORDS)
+
+    # Step 2 — Soft exclude: FTE/W2/salary signal without a strong C2C-style term
+    if _matches_any(text, SOFT_EXCLUDE) and not has_strong_signal:
         log.debug("SOFT-EXCLUDED (no c2c term): %s", job.get("title"))
         return False
 
-    # Step 4 — Portal was searched with c2c terms, no exclusion found → trust it
-    if trust_portal:
+    # Step 3 — Explicit C2C/1099/third-party/contract language found → pass
+    if has_contract_signal:
         return True
 
-    # No c2c signal at all
+    # No acceptable employment-type signal at all
     log.debug("CONTRACT-FAIL (no signal): %s", job.get("title"))
     return False
 

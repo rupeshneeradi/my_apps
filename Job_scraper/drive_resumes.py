@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 SCOPES          = ["https://www.googleapis.com/auth/drive.readonly"]
 CACHE_DIR       = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resume_cache")
 DOCX_CACHE_DIR  = os.path.join(CACHE_DIR, "docx")   # raw DOCX binaries for resume_tailor
+GOOGLE_DOC_MIME = "application/vnd.google-apps.document"
 CONNECT_TIMEOUT = 30    # seconds for SSL handshake + connect
 MAX_RETRIES     = 3
 RETRY_DELAY     = 5     # seconds between retries
@@ -96,6 +97,35 @@ def _save_docx_bytes(filename: str, data: bytes) -> None:
             f.write(data)
     except Exception as e:
         log.warning("DOCX binary cache write failed for %s: %s", filename, e)
+
+
+def _cleanup_stale_cache(active_filenames: set[str]) -> None:
+    """Remove cached resumes that are no longer present in the Drive folder."""
+    if not active_filenames:
+        return
+
+    for fname in list(os.listdir(CACHE_DIR)) if os.path.isdir(CACHE_DIR) else []:
+        if not fname.endswith(".txt"):
+            continue
+        original = fname[:-4]
+        if original in active_filenames:
+            continue
+        try:
+            os.remove(os.path.join(CACHE_DIR, fname))
+            log.info("Removed stale resume text cache: %s", original)
+        except Exception as e:
+            log.warning("Could not remove stale text cache %s: %s", fname, e)
+
+    if not os.path.isdir(DOCX_CACHE_DIR):
+        return
+    for fname in list(os.listdir(DOCX_CACHE_DIR)):
+        if not fname.lower().endswith(".docx") or fname in active_filenames:
+            continue
+        try:
+            os.remove(os.path.join(DOCX_CACHE_DIR, fname))
+            log.info("Removed stale resume DOCX cache: %s", fname)
+        except Exception as e:
+            log.warning("Could not remove stale DOCX cache %s: %s", fname, e)
 
 
 def load_resume_docx() -> dict[str, bytes]:
@@ -211,7 +241,7 @@ def load_resumes(force_reload: bool = False) -> dict[str, str]:
     )
     try:
         results = _retry(
-            lambda: svc.files().list(q=query, fields="files(id, name, mimeType)").execute(),
+            lambda: svc.files().list(q=query, fields="files(id, name, mimeType, modifiedTime)").execute(),
             "Drive list",
         )
     except Exception as e:
@@ -227,14 +257,31 @@ def load_resumes(force_reload: bool = False) -> dict[str, str]:
 
     # ── Download and extract each resume ──────────────────────────────────────
     cache: dict[str, str] = {}
+    active_supported_names: set[str] = set()
     for f in files:
         name = f["name"]
         fid  = f["id"]
-        if not (name.lower().endswith(".pdf") or name.lower().endswith(".docx")):
+        mime = f.get("mimeType", "")
+        modified = f.get("modifiedTime", "")
+        is_google_doc = mime == GOOGLE_DOC_MIME
+        cache_name = name if not is_google_doc else f"{name}.docx"
+        if not (
+            cache_name.lower().endswith(".pdf")
+            or cache_name.lower().endswith(".docx")
+            or is_google_doc
+        ):
             continue
+        active_supported_names.add(cache_name)
         try:
             def _download(file_id=fid):
-                req = svc.files().get_media(fileId=file_id)
+                req = (
+                    svc.files().export_media(
+                        fileId=file_id,
+                        mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    )
+                    if is_google_doc
+                    else svc.files().get_media(fileId=file_id)
+                )
                 buf = io.BytesIO()
                 dl  = MediaIoBaseDownload(buf, req)
                 done = False
@@ -243,26 +290,28 @@ def load_resumes(force_reload: bool = False) -> dict[str, str]:
                 return buf.getvalue()
 
             data    = _retry(_download, f"download {name}")
-            text    = _extract_pdf(data) if name.lower().endswith(".pdf") else _extract_docx(data)
+            text    = _extract_pdf(data) if cache_name.lower().endswith(".pdf") else _extract_docx(data)
             cleaned = _clean(text)
             if cleaned:
-                cache[name] = cleaned
-                _save_to_disk(name, cleaned)       # persist text to disk cache
-                if name.lower().endswith(".docx"):
-                    _save_docx_bytes(name, data)   # persist binary for resume_tailor
-                    _DOCX_MEMORY_CACHE[name] = data
-                log.info("  Loaded: %s (%d chars)", name, len(cleaned))
+                cache[cache_name] = cleaned
+                _save_to_disk(cache_name, cleaned)       # persist text to disk cache
+                if cache_name.lower().endswith(".docx"):
+                    _save_docx_bytes(cache_name, data)   # persist binary for resume_tailor
+                    _DOCX_MEMORY_CACHE[cache_name] = data
+                log.info("  Loaded: %s (%d chars, modified %s)", cache_name, len(cleaned), modified or "unknown")
         except Exception as e:
             log.warning("  Failed to load %s after retries: %s", name, e)
             # Try disk fallback for this specific file
             disk = _load_from_disk()
-            if name in disk:
-                cache[name] = disk[name]
-                log.info("  Using disk cache for %s", name)
+            if cache_name in disk:
+                cache[cache_name] = disk[cache_name]
+                log.info("  Using disk cache for %s", cache_name)
 
     if not cache:
         log.warning("No resumes loaded from Drive — trying full disk cache")
         cache = _load_from_disk()
+    else:
+        _cleanup_stale_cache(active_supported_names)
 
     _MEMORY_CACHE = cache
     log.info("Total resumes ready: %d", len(cache))
